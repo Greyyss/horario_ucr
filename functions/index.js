@@ -8,7 +8,6 @@ const { createHash } = require("node:crypto");
 
 initializeApp();
 Object.assign(exports, require("./declaration-callables"));
-Object.assign(exports, require("./notification-triggers"));
 Object.assign(exports, require("./registro-padron"));
 Object.assign(exports, require('./registrar-declarante'));
 Object.assign(exports, require('./administrar-perfil'));Object.assign(exports, require('./crear-usuario-admin'));

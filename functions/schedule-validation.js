@@ -387,6 +387,13 @@ function validateDeclarationData(
 
       text(job.workplace, 'Institución');
       text(job.position, 'Puesto');
+      if (outside &&
+          (job.position.trim().length < 2 ||
+           job.position.trim().length > 150 ||
+           job.position.trim() === 'Otro' ||
+           /[\r\n\t]/.test(job.position))) {
+        fail('Completá un cargo externo de entre 2 y 150 caracteres.');
+      }
 
       if (
         typeof job.expectedHours !== 'number' ||
@@ -401,7 +408,7 @@ function validateDeclarationData(
       const fraction = job.workloadFraction;
 
       if (
-        requireInstitutionalFraction &&
+        !outside && requireInstitutionalFraction &&
         !positions.has(job.position)
       ) {
         fail(
@@ -514,6 +521,10 @@ function validateDeclarationData(
 
         const a = minutes(block.start);
         const b = minutes(block.end);
+
+        if (a < 360 || b > 1320) {
+          fail('Usá horas entre 06:00 y 22:00.');
+        }
 
         if (b <= a) {
           fail(

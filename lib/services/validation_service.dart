@@ -95,6 +95,15 @@ class ValidationService {
         errors.add('Complete los datos del nombramiento: ${job.workplace}.');
       }
 
+      final position = job.position.trim();
+      if (entry.external &&
+          (position.length < 2 ||
+              position.length > 150 ||
+              position == 'Otro' ||
+              RegExp(r'[\r\n\t]').hasMatch(position))) {
+        errors.add('Completá un cargo externo de entre 2 y 150 caracteres.');
+      }
+
       final startDate = parseDate(job.startDate);
       final endDate = parseDate(job.endDate);
 
@@ -129,6 +138,11 @@ class ValidationService {
 
           if (block.day < 1 || block.day > 6) {
             errors.add('Solo se admiten horarios de lunes a sábado.');
+            continue;
+          }
+
+          if (start < 360 || end > 1320) {
+            errors.add('Usá horas entre 06:00 y 22:00.');
             continue;
           }
 

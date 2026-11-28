@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart';
 
 import '../theme/ucr_colors.dart';
 import '../models/declaration.dart';
+import '../widgets/schedule_time_picker.dart';
 import '../services/validation_service.dart';
 import '../widgets/declared_hours_summary.dart';
 import 'declaration_observation_tools.dart';
@@ -122,6 +122,11 @@ class _AppointmentPageState extends State<AppointmentPage> {
       f[0].text = workplace;
     }
 
+    if (!_institutional) {
+      _customPosition =
+          f[1].text.trim().isNotEmpty && !_positions.contains(f[1].text.trim());
+    }
+
     if (_institutional && !_requiresCourse) {
       _activityName.text = f[1].text;
     }
@@ -166,10 +171,142 @@ class _AppointmentPageState extends State<AppointmentPage> {
     );
   }
 
+  Widget _assignmentReadOnly(String label, String value) {
+    return InputDecorator(
+      decoration: _decoration(label),
+      child: Text(value.trim().isEmpty ? 'Sin registrar' : value),
+    );
+  }
+
+  String _assignmentDateLabel(String value) {
+    final text = value.trim();
+    final date = DateTime.tryParse(text);
+
+    if (date == null) return text;
+
+    final day = date.day.toString().padLeft(2, '0');
+    final month = date.month.toString().padLeft(2, '0');
+
+    return day + '/' + month + '/' + date.year.toString();
+  }
+
+  Widget _assignmentValidityFields() {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final start = _assignmentReadOnly(
+          'Inicio de vigencia',
+          _assignmentDateLabel(f[3].text),
+        );
+
+        final end = _assignmentReadOnly(
+          'Fin de vigencia',
+          _assignmentDateLabel(f[4].text),
+        );
+
+        if (constraints.maxWidth < 480) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              start,
+              const SizedBox(height: 12),
+              end,
+            ],
+          );
+        }
+
+        return _formPair(start, end);
+      },
+    );
+  }
+
+  bool _customPosition = false;
+
+  bool get _validPosition {
+    final value = f[1].text.trim();
+    if (_institutional) return _positions.contains(value);
+    return value.length >= 2 &&
+        value.length <= 150 &&
+        value != 'Otro' &&
+        !RegExp(r'[\r\n\t]').hasMatch(value);
+  }
+
+  Widget _externalPositionField() {
+    const other = '__CUSTOM_EXTERNAL_POSITION__';
+    final value = f[1].text.trim();
+    final selected =
+        _customPosition ? other : (_positions.contains(value) ? value : null);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          key: ValueKey(('external-position', selected)),
+          initialValue: selected,
+          isExpanded: true,
+          decoration: _decoration('Cargo o categoría'),
+          hint: const Text('Seleccioná un cargo'),
+          items: [
+            for (final position in _positions)
+              DropdownMenuItem(
+                value: position,
+                child: Text(position, overflow: TextOverflow.ellipsis),
+              ),
+            const DropdownMenuItem(value: other, child: Text('Otro')),
+          ],
+          onChanged: (choice) {
+            if (choice == null) return;
+            setState(() {
+              _customPosition = choice == other;
+              f[1].text = _customPosition ? '' : choice;
+              _editingBlock = null;
+              _courseCode.clear();
+              _activityType = null;
+              _activityName.clear();
+            });
+          },
+        ),
+        if (_customPosition) ...[
+          const SizedBox(height: 8),
+          TextField(
+            controller: f[1],
+            maxLength: 150,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: _decoration(
+              'Especificá el cargo o categoría',
+              helper: 'Obligatorio: entre 2 y 150 caracteres.',
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+        ],
+      ],
+    );
+  }
+
+  String _calendarBlockLabel(TimeBlock block) {
+    if (blocks.contains(block) && !_institutional) {
+      final value = f[1].text.trim();
+      return value.isEmpty ? 'Cargo por indicar' : value;
+    }
+
+    final course = block.courseCode?.trim() ?? '';
+    if (course.isNotEmpty) return course;
+
+    final activity = block.activityName?.trim() ?? '';
+    if (activity.isNotEmpty) return activity;
+
+    for (final job in widget.otherAppointments) {
+      if (job.blocks.contains(block)) return job.position;
+    }
+
+    return f[1].text.trim().isEmpty ? 'Actividad' : f[1].text.trim();
+  }
+
   Widget _positionField() {
     if (widget.lockAssignment) {
-      return Text('Cargo: ${f[1].text}');
+      return _assignmentReadOnly('Cargo o categoría', f[1].text);
     }
+
+    if (!_institutional) return _externalPositionField();
 
     final previous = f[1].text.trim();
     final available = _positions.contains(previous);
@@ -224,7 +361,8 @@ class _AppointmentPageState extends State<AppointmentPage> {
 
   Widget _workloadField() {
     if (widget.lockAssignment) {
-      return Text('Jornada: ${f[2].text} h semanales');
+      return _assignmentReadOnly(
+          'Jornada de trabajo', '${f[2].text} horas semanales');
     }
 
     if (!_institutional) {
@@ -310,181 +448,17 @@ class _AppointmentPageState extends State<AppointmentPage> {
     });
   }
 
-  Widget _timeWheel({
-    required FixedExtentScrollController controller,
-    required int count,
-    required ValueChanged<int> onChanged,
-  }) {
-    return SizedBox(
-      width: 84,
-      child: CupertinoPicker(
-        scrollController: controller,
-        itemExtent: 44,
-        diameterRatio: 1.8,
-        squeeze: 1.0,
-        useMagnifier: false,
-        selectionOverlay: null,
-        onSelectedItemChanged: onChanged,
-        children: List.generate(
-          count,
-          (index) => Center(
-            child: Text(
-              index.toString().padLeft(2, '0'),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 25,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ),
-      ),
+  Future<void> _chooseTime(TextEditingController controller) async {
+    final chosen = await showScheduleTimePicker(
+      context,
+      initialValue: controller.text,
     );
-  }
-
-  Future<void> _chooseTime(
-    TextEditingController controller,
-  ) async {
-    final parts = controller.text.trim().split(':');
-
-    final parsedHour = parts.isNotEmpty ? int.tryParse(parts[0]) : null;
-
-    final parsedMinute = parts.length > 1 ? int.tryParse(parts[1]) : null;
-
-    int hour = parsedHour != null && parsedHour >= 0 && parsedHour < 24
-        ? parsedHour
-        : 8;
-
-    int minute = parsedMinute != null && parsedMinute >= 0 && parsedMinute < 60
-        ? parsedMinute
-        : 0;
-
-    final hourController = FixedExtentScrollController(initialItem: hour);
-
-    final minuteController = FixedExtentScrollController(initialItem: minute);
-
-    final selected = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => Dialog(
-        backgroundColor: const Color(0xFF1D1D20),
-        insetPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 20,
-        ),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 390),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Seleccionar hora',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 205,
-                  child: Center(
-                    child: SizedBox(
-                      width: 208,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          Container(
-                            height: 44,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF39393F),
-                              borderRadius: BorderRadius.circular(11),
-                            ),
-                          ),
-                          CupertinoTheme(
-                            data: const CupertinoThemeData(
-                              brightness: Brightness.dark,
-                              primaryColor: Colors.white,
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                _timeWheel(
-                                  controller: hourController,
-                                  count: 24,
-                                  onChanged: (value) {
-                                    hour = value;
-                                  },
-                                ),
-                                const SizedBox(
-                                  width: 26,
-                                  child: Center(
-                                    child: Text(
-                                      ':',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 26,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                _timeWheel(
-                                  controller: minuteController,
-                                  count: 60,
-                                  onChanged: (value) {
-                                    minute = value;
-                                  },
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext, false);
-                      },
-                      child: const Text('Cancelar'),
-                    ),
-                    TextButton(
-                      onPressed: () {
-                        Navigator.pop(dialogContext, true);
-                      },
-                      child: const Text(
-                        'Aceptar',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    if (selected == true && mounted) {
-      setState(() {
-        controller.text = '${hour.toString().padLeft(2, '0')}:'
-            '${minute.toString().padLeft(2, '0')}';
-      });
-    }
+    if (chosen == null || !mounted) return;
+    setState(() {
+      controller.text = chosen.hour.toString().padLeft(2, '0') +
+          ':' +
+          chosen.minute.toString().padLeft(2, '0');
+    });
   }
 
   void _editBlock(int index) {
@@ -526,7 +500,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
 
   void _addOrUpdateBlock() {
     if (_fixedActivity) return;
-    if (!_positions.contains(f[1].text.trim())) {
+    if (!_validPosition) {
       _showMessage('Primero seleccioná el cargo o categoría.');
       return;
     }
@@ -661,8 +635,8 @@ class _AppointmentPageState extends State<AppointmentPage> {
       return;
     }
 
-    if (!_positions.contains(f[1].text.trim())) {
-      _showMessage('Seleccioná un cargo de la lista.');
+    if (!_validPosition) {
+      _showMessage('Seleccioná un cargo o completá la opción Otro.');
       return;
     }
 
@@ -767,7 +741,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
       return const SizedBox.shrink();
     }
 
-    if (!_positions.contains(f[1].text.trim())) {
+    if (!_validPosition) {
       return const Padding(
         padding: EdgeInsets.only(bottom: 12),
         child: Text(
@@ -897,8 +871,8 @@ class _AppointmentPageState extends State<AppointmentPage> {
     final start = ValidationService.minutes(block.start);
     final end = ValidationService.minutes(block.end);
 
-    if (start < 420 || end > 1310) {
-      return 'Usá horas entre 07:00 y 21:50.';
+    if (start < 360 || end > 1320) {
+      return 'Usá horas entre 06:00 y 22:00.';
     }
 
     if (end <= start) {
@@ -970,14 +944,8 @@ class _AppointmentPageState extends State<AppointmentPage> {
     final colors = <String, Color>{};
 
     for (final block in all) {
-      final code = block.courseCode?.trim() ?? '';
-
-      if (code.isNotEmpty) {
-        colors.putIfAbsent(
-          code,
-          () => palette[colors.length % palette.length],
-        );
-      }
+      final label = _calendarBlockLabel(block);
+      colors.putIfAbsent(label, () => palette[colors.length % palette.length]);
     }
 
     const headings = [
@@ -992,6 +960,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
 
     Widget cell(
       String label, {
+      String? tooltip,
       Color? fill,
       bool header = false,
       int flex = 1,
@@ -999,7 +968,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
       return Expanded(
         flex: flex,
         child: Tooltip(
-          message: label,
+          message: tooltip ?? label,
           child: Container(
             margin: const EdgeInsets.all(0.5),
             alignment: Alignment.center,
@@ -1048,13 +1017,13 @@ class _AppointmentPageState extends State<AppointmentPage> {
                 ],
               ),
             ),
-            for (var hour = 7; hour <= 21; hour++)
+            for (var hour = 6; hour <= 21; hour++)
               Expanded(
                 child: Row(
                   children: [
                     cell(
                       '${hour.toString().padLeft(2, '0')}:00–'
-                      '${hour.toString().padLeft(2, '0')}:50',
+                      '${(hour + 1).toString().padLeft(2, '0')}:00',
                       fill: UcrColors.blue,
                       header: true,
                     ),
@@ -1091,17 +1060,21 @@ class _AppointmentPageState extends State<AppointmentPage> {
                             final block = matches.first;
 
                             final label = matches
-                                .map(
-                                  (item) =>
-                                      item.courseCode ??
-                                      item.activityName ??
-                                      '${item.start}–${item.end}',
-                                )
+                                .map(_calendarBlockLabel)
+                                .toSet()
                                 .join(' / ');
 
                             return cell(
                               label,
-                              fill: colors[block.courseCode] ??
+                              tooltip: matches
+                                  .map((item) =>
+                                      _calendarBlockLabel(item) +
+                                      ' · ' +
+                                      item.start +
+                                      '–' +
+                                      item.end)
+                                  .join(' / '),
+                              fill: colors[_calendarBlockLabel(block)] ??
                                   const Color(0xFFDDE8EF),
                             );
                           },
@@ -1128,7 +1101,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
         const SizedBox(height: 8),
         _workloadField(),
         const SizedBox(height: 8),
-        Text('Vigencia: ${f[3].text} – ${f[4].text}'),
+        _assignmentValidityFields(),
         const Divider(height: 24),
         Text(
           'Horario asignado por el superior',
@@ -1265,9 +1238,7 @@ class _AppointmentPageState extends State<AppointmentPage> {
                         ],
                         const SizedBox(height: 8),
                         if (widget.lockAssignment)
-                          Text(
-                            'Vigencia: ${f[3].text} – ${f[4].text}',
-                          )
+                          _assignmentValidityFields()
                         else
                           _formPair(
                             _dateField(3, 'Inicio de vigencia'),

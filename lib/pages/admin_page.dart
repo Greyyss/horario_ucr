@@ -1,3 +1,4 @@
+import '../widgets/role_help_dialog.dart';
 import 'package:uuid/uuid.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
@@ -593,6 +594,11 @@ class _AdminPageState extends State<AdminPage> {
             ),
             automaticallyImplyLeading: !widget.isHome,
             actions: [
+              IconButton(
+                tooltip: 'Ayuda de Administración',
+                onPressed: () => showRoleHelp(context, role: 'admin'),
+                icon: const Icon(Icons.help_outline),
+              ),
               if (widget.isHome)
                 TextButton.icon(
                   style: TextButton.styleFrom(foregroundColor: Colors.white),

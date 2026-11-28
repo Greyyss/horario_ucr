@@ -1,8 +1,11 @@
+import 'registrar_declarante_page.dart';
+import 'mis_declarantes_panel.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/material.dart';
 
 import '../models/declaration.dart';
+import '../widgets/schedule_time_picker.dart';
 import '../widgets/declared_hours_summary.dart';
 import 'declaration_observation_tools.dart';
 
@@ -17,58 +20,25 @@ class MisDeclarantesPage extends StatefulWidget {
 }
 
 class _MisDeclarantesPageState extends State<MisDeclarantesPage> {
-  late Future<HttpsCallableResult<dynamic>> _assigned = _load();
-
-  Future<HttpsCallableResult<dynamic>> _load() =>
-      _functions.httpsCallable('listarMisDeclarantes').call();
-
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('Mis declarantes')),
-        body: FutureBuilder<HttpsCallableResult<dynamic>>(
-          future: _assigned,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: TextButton(
-                  onPressed: () => setState(() => _assigned = _load()),
-                  child: const Text('No se pudieron cargar. Reintentar'),
-                ),
-              );
-            }
-
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final users = List<dynamic>.from(snapshot.data!.data as List);
-
-            if (users.isEmpty) {
-              return const Center(
-                child: Text('No tenés declarantes asignados.'),
-              );
-            }
-
-            return ListView(
-              padding: const EdgeInsets.all(20),
-              children: [
-                for (final user in users)
-                  ListTile(
-                    title: Text(user['name'] as String),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => NuevaDeclaracionSuperiorPage(
-                          uid: user['uid'] as String,
-                          name: user['name'] as String,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
+  Widget build(BuildContext context) => MisDeclarantesPanel(
+        onCreate: (uid, name) async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => NuevaDeclaracionSuperiorPage(
+                uid: uid,
+                name: name,
+              ),
+            ),
+          );
+        },
+        onRegister: () async {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) => const RegistrarDeclarantePage(),
+            ),
+          );
+        },
       );
 }
 
@@ -273,8 +243,8 @@ class NuevaDeclaracionSuperiorPageState
       return;
     }
 
-    if (from == null || to == null || from < 420 || to > 1310 || from >= to) {
-      _notice('Ingresá un bloque válido entre 07:00 y 21:50.');
+    if (from == null || to == null || from < 360 || to > 1320 || from >= to) {
+      _notice('Ingresá un bloque válido entre 06:00 y 22:00.');
       return;
     }
 
@@ -309,6 +279,20 @@ class NuevaDeclaracionSuperiorPageState
         } else
           'activityName': _position.text,
       });
+    });
+  }
+
+  Future<void> _chooseTime(TextEditingController controller) async {
+    if (_busy) return;
+    final chosen = await showScheduleTimePicker(
+      context,
+      initialValue: controller.text,
+    );
+    if (chosen == null || !mounted) return;
+    setState(() {
+      controller.text = chosen.hour.toString().padLeft(2, '0') +
+          ':' +
+          chosen.minute.toString().padLeft(2, '0');
     });
   }
 
@@ -543,6 +527,7 @@ class NuevaDeclaracionSuperiorPageState
     TextEditingController controller, {
     bool required = false,
     VoidCallback? onTap,
+    IconData? icon,
   }) =>
       Padding(
         padding: const EdgeInsets.only(bottom: 8),
@@ -551,7 +536,8 @@ class NuevaDeclaracionSuperiorPageState
           enabled: !_busy,
           readOnly: onTap != null,
           onTap: onTap,
-          decoration: _decoration(label),
+          decoration: _decoration(label)
+              .copyWith(prefixIcon: icon == null ? null : Icon(icon)),
           validator: (value) => required && (value ?? '').trim().isEmpty
               ? 'Completá este campo.'
               : null,
@@ -591,9 +577,15 @@ class NuevaDeclaracionSuperiorPageState
                 if (_teaching) _field('Siglas del curso', _course),
                 Row(
                   children: [
-                    Expanded(child: _field('Inicio HH:MM', _start)),
+                    Expanded(
+                        child: _field('Inicio HH:MM', _start,
+                            onTap: () => _chooseTime(_start),
+                            icon: Icons.access_time_outlined)),
                     const SizedBox(width: 12),
-                    Expanded(child: _field('Fin HH:MM', _end)),
+                    Expanded(
+                        child: _field('Fin HH:MM', _end,
+                            onTap: () => _chooseTime(_end),
+                            icon: Icons.access_time_outlined)),
                   ],
                 ),
                 OutlinedButton.icon(
@@ -758,7 +750,7 @@ class NuevaDeclaracionSuperiorPageState
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final rowHeight = ((constraints.maxHeight - 88) / 16)
+            final rowHeight = ((constraints.maxHeight - 88) / 17)
                 .clamp(24.0, 42.0)
                 .toDouble();
 
@@ -788,14 +780,14 @@ class NuevaDeclaracionSuperiorPageState
                     ],
                   ),
                 ),
-                for (var hour = 7; hour <= 21; hour++)
+                for (var hour = 6; hour <= 21; hour++)
                   SizedBox(
                     height: rowHeight,
                     child: Row(
                       children: [
                         cell(
                           '${hour.toString().padLeft(2, '0')}:00–'
-                          '${hour.toString().padLeft(2, '0')}:50',
+                          '${(hour + 1).toString().padLeft(2, '0')}:00',
                           background: blue,
                           foreground: Colors.white,
                         ),

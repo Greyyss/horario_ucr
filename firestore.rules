@@ -294,15 +294,6 @@ function validProfileChanges() {
       allow delete: if false;
     }
 
-    // NOTIFICACIONES
-    match /users/{uid}/notifications/{notificationId} {
-      // Cada usuario puede consultar únicamente su bandeja.
-      allow read: if signed() && request.auth.uid == uid;
-
-      // La creación y los cambios de lectura los realiza el backend.
-      allow write: if false;
-    }
-
     // PERIODOS ACADEMICOS
     match /periods/{id} {
       allow read: if signed();

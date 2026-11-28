@@ -100,6 +100,10 @@ exports.listarMisDeclarantes = onCall(options, async (request) => {
     .map((doc) => ({
       uid: doc.id,
       name: doc.get('name') || 'Sin nombre',
+      identification: doc.get('identification') || '',
+      email: doc.get('email') || '',
+      phone: doc.get('phone') || '',
+      unit: doc.get('unit') || '',
     }));
 });
 
@@ -172,8 +176,8 @@ exports.publicarNombramiento = onCall(options, async (request) => {
       !Number.isInteger(day) ||
       day < 1 ||
       day > 6 ||
-      from < 420 ||
-      to > 1310 ||
+      from < 360 ||
+      to > 1320 ||
       from >= to ||
       (from < 780 && to > 720) ||
       checked.some(
@@ -311,17 +315,6 @@ exports.publicarNombramiento = onCall(options, async (request) => {
         fractions[expectedHours] || workloadFraction || null,
       blocks: checked.map(({ from, to, ...block }) => block),
       createdAt,
-    });
-
-    tx.create(owner.collection('notifications').doc(id), {
-      title: 'Nombramiento pendiente',
-      message:
-        `Tu superior te asignó un nombramiento para ${periodName}.`,
-      appointmentId: id,
-      status: 'PENDIENTE',
-      createdAt,
-      read: false,
-      readAt: null,
     });
 
     // MAIL_HANDOFF_POLICY_V2

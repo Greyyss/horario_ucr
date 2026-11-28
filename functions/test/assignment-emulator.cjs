@@ -27,9 +27,12 @@ const request = data => ({auth:{uid:'owner'},data});
     assert.equal((await db.collection('users/owner/pendingAppointments').get()).size,1);
   });
   const source=(await db.doc(`users/owner/pendingAppointments/${assignmentId}`).get()).data();
-  await check('Publicación conserva fracción y emite notificación',async()=>{
+  await check('Publicación conserva fracción y encola correo',async()=>{
     assert.equal(source.workloadFraction,'3/8');
-    assert((await db.doc(`users/owner/notifications/${assignmentId}`).get()).exists);
+    const mail = await db.doc(`_declarationMailOutbox/${assignmentId}-declarante`).get();
+    assert(mail.exists);
+    assert.equal(mail.get('to'), profile.email);
+    assert.equal(mail.get('status'), 'pending');
   });
   let payload={id:'',version:1,ownerName:profile.name,identification:profile.identification,phone:profile.phone,email:profile.email,unit:profile.unit,
     observations:'',periodId:source.periodId,superiorId:source.superiorId,appointments:[{

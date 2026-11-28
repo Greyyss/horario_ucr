@@ -1,3 +1,4 @@
+import '../widgets/role_help_dialog.dart';
 import '../widgets/signed_pdf_panel.dart';
 import 'mis_declarantes_page.dart';
 import 'registrar_declarante_page.dart';
@@ -7,7 +8,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../theme/ucr_colors.dart';
 import '../models/declaration.dart';
 import '../services/declaration_service.dart';
-import 'notification_bell.dart';
 import 'admin_page.dart';
 import 'personal_profile_page.dart';
 import 'declaration_editor_page.dart';
@@ -45,26 +45,6 @@ class _DashboardState extends State<Dashboard> {
   void initState() {
     super.initState();
     load();
-  }
-
-  Widget _notificationBell() {
-    return NotificationBell(
-      onOpenDeclaration: _openDeclarationFromNotification,
-    );
-  }
-
-  void _openDeclarationFromNotification(String id) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => declaration_views.DeclarationDetailPage(
-          id: id,
-          actionsBuilder: (declaration) => _actionsFor(
-            declaration,
-            FirebaseAuth.instance.currentUser?.uid ?? '',
-          ),
-        ),
-      ),
-    );
   }
 
   Future<void> load() async {
@@ -275,39 +255,7 @@ class _DashboardState extends State<Dashboard> {
   }
 
   void _help() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(
-              Icons.help_outline,
-              color: UcrColors.blue,
-            ),
-            SizedBox(width: 10),
-            Text('Ayuda · DeclaraHorario'),
-          ],
-        ),
-        content: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: const Text(
-            'Este sistema permite crear y tramitar declaraciones '
-            'de horario.\n\n'
-            'En «Mis declaraciones» puede consultar el estado '
-            'y realizar las acciones disponibles.\n\n'
-            'Para consultar los movimientos de un trámite, '
-            'utilice «Historial».\n\n'
-            'Las opciones dependen de su rol institucional.',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cerrar'),
-          ),
-        ],
-      ),
-    );
+    showRoleHelp(context, role: role);
   }
 
   Widget _summary(
@@ -1612,7 +1560,6 @@ class _DashboardState extends State<Dashboard> {
                 ),
               ),
             ),
-          _notificationBell(),
           _profileMenu(),
           const SizedBox(width: 8),
         ],
